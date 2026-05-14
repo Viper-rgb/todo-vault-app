@@ -1,0 +1,96 @@
+Fix the distraction system and focus mode behavior.
+
+CURRENT ISSUES:
+1. No reset button for distraction counter
+2. Focus mode does NOT break when user leaves app
+3. Timer keeps running even after abandoning focus
+4. Background detection logic not working correctly
+
+IMPORTANT:
+- Replit Lite compatible
+- Minimal code changes
+- Do NOT redesign UI
+- Keep existing notebook aesthetic
+- Keep implementation lightweight
+
+FIX 1 — DISTRACTION RESET BUTTON
+
+Add small reset button beside:
+DISTRACTIONS: X
+
+STYLE:
+- Small subtle red outline button
+- Notebook aesthetic
+- Minimal UI
+- Match dark hacker theme
+
+WHEN PRESSED:
+- Show confirmation popup:
+  "Reset distraction stats?"
+
+Buttons:
+- Cancel
+- Reset
+
+Reset:
+- distractionCount
+- totalAwayMinutes
+- lastInactiveDuration
+
+Save reset state to AsyncStorage immediately.
+
+FIX 2 — PROPER FOCUS BREAK DETECTION
+
+Correct AppState logic.
+
+REQUIRED BEHAVIOR:
+
+DO NOT break focus when:
+- screen turns off
+- phone auto locks briefly
+- temporary inactive state under 10 seconds
+
+DO break focus when:
+- user switches apps longer than 10 seconds
+- user intentionally abandons app
+- app remains backgrounded beyond grace period
+
+IMPLEMENTATION:
+- Save timestamp when app enters background
+- On resume:
+    inactiveDuration = currentTime - backgroundTimestamp
+
+IF inactiveDuration > 10 seconds:
+- break focus session
+- stop timer
+- show popup:
+  "Focus broken."
+
+IF inactiveDuration <= 10 seconds:
+- continue focus normally
+
+FIX 3 — TIMER LOGIC
+
+Current timer should NOT continue after focus breaks.
+
+Requirements:
+- Stop timer immediately when focus breaks
+- Prevent duplicate intervals
+- Prevent timer memory leaks
+- Ensure timer resumes correctly only when new focus session starts
+
+FIX 4 — STORAGE
+
+Persist:
+- distraction count
+- focus session state
+- inactive durations
+
+Use existing AsyncStorage only.
+
+IMPORTANT:
+- Ensure buttons visibly render
+- Ensure popup actually appears
+- Ensure AppState listeners cleanup correctly
+- Ensure no crashes
+- Ensure all features work together correctly

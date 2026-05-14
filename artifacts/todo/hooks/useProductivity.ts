@@ -3,8 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, AppStateStatus } from "react-native";
 
 const PROD_KEY = "@todo_productivity";
-// Grace period: transitions shorter than this are treated as screen sleep, not real leaves
-const GRACE_MS = 10_000;
+
+// How long away (ms) before we consider the user truly left the app
+// Screen sleep that resolves in < BREAK_THRESHOLD is silently ignored
+const BREAK_THRESHOLD_MS = 10_000;
+// How long away (no focus) before we count a distraction
+const DISTRACTION_THRESHOLD_MS = 60_000;
 
 interface PersistedData {
   distractionCount: number;
@@ -20,17 +24,15 @@ export function useProductivity() {
   const [focusSeconds, setFocusSeconds] = useState(0);
   const [popup, setPopup] = useState<PopupType>(null);
 
-  // All values touched inside AppState handler are kept in refs to avoid stale closures
+  // Refs — never go stale inside AppState handlers
   const distractionRef = useRef(0);
   const longestRef = useRef(0);
   const focusActiveRef = useRef(false);
   const focusStartRef = useRef<number | null>(null);
   const backgroundAtRef = useRef<number | null>(null);
   const focusIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // Grace period timer — cleared if app returns within GRACE_MS
-  const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Load persisted data once on mount
+  // ── Persistence ──────────────────────────────────────────────────────────
   useEffect(() => {
     AsyncStorage.getItem(PROD_KEY).then((raw) => {
       if (!raw) return;
@@ -51,18 +53,18 @@ export function useProductivity() {
     ).catch(() => {});
   };
 
-  const clearGrace = () => {
-    if (graceTimerRef.current !== null) {
-      clearTimeout(graceTimerRef.current);
-      graceTimerRef.current = null;
+  // ── Interval helpers ─────────────────────────────────────────────────────
+  const stopInterval = () => {
+    if (focusIntervalRef.current !== null) {
+      clearInterval(focusIntervalRef.current);
+      focusIntervalRef.current = null;
     }
   };
 
-  // Restarts the display interval from the existing focusStartRef timestamp.
-  // Because elapsed = Date.now() - focusStartRef, the first tick after resume
-  // immediately shows the correct total time including any sleep period.
-  const resumeInterval = () => {
-    if (focusIntervalRef.current) clearInterval(focusIntervalRef.current);
+  // Starts (or restarts) the 1-second display tick.
+  // Uses the wall-clock start time so elapsed is always correct even after gaps.
+  const startInterval = () => {
+    stopInterval();
     focusIntervalRef.current = setInterval(() => {
       if (focusStartRef.current !== null) {
         setFocusSeconds(Math.floor((Date.now() - focusStartRef.current) / 1000));
@@ -70,71 +72,66 @@ export function useProductivity() {
     }, 1000);
   };
 
-  // Called by the grace timer when the app has truly been away for GRACE_MS
-  const handleRealLeave = () => {
-    graceTimerRef.current = null;
+  // Fully ends a focus session — stops timer, saves longest, resets refs.
+  const endSession = (saveElapsed: boolean) => {
+    focusActiveRef.current = false;
+    setFocusActive(false);
+    stopInterval();
 
-    if (focusActiveRef.current) {
-      // Break the focus session
-      focusActiveRef.current = false;
-      setFocusActive(false);
-
-      if (focusIntervalRef.current) {
-        clearInterval(focusIntervalRef.current);
-        focusIntervalRef.current = null;
-      }
-
-      if (focusStartRef.current !== null) {
-        const elapsed = Math.floor((Date.now() - focusStartRef.current) / 1000);
-        const newLongest = Math.max(longestRef.current, elapsed);
-        longestRef.current = newLongest;
-        setLongestFocusSeconds(newLongest);
-        persist(distractionRef.current, newLongest);
-        focusStartRef.current = null;
-      }
-
-      setPopup("broken");
+    if (saveElapsed && focusStartRef.current !== null) {
+      const elapsed = Math.floor((Date.now() - focusStartRef.current) / 1000);
+      const newLongest = Math.max(longestRef.current, elapsed);
+      longestRef.current = newLongest;
+      setLongestFocusSeconds(newLongest);
+      persist(distractionRef.current, newLongest);
     }
+
+    focusStartRef.current = null;
+    setFocusSeconds(0);
   };
 
+  // ── AppState listener ─────────────────────────────────────────────────────
+  // KEY DESIGN: ALL decisions are made on RESUME (active), not via background
+  // timers. Background JS execution can be suspended by the OS, making
+  // setTimeout unreliable. We simply record the timestamp when leaving and
+  // evaluate it when we come back.
   useEffect(() => {
     const handleStateChange = (next: AppStateStatus) => {
       if (next === "background" || next === "inactive") {
-        // Record when we left (only on the first transition in a leave sequence)
+        // Record first leave timestamp (inactive fires before background on iOS)
         if (backgroundAtRef.current === null) {
           backgroundAtRef.current = Date.now();
         }
-
-        // Arm the grace timer (idempotent — clear any existing one first)
-        clearGrace();
-        graceTimerRef.current = setTimeout(handleRealLeave, GRACE_MS);
+        // Pause display interval while away — it will be restarted on resume
+        // if the session is still valid. Saves battery and avoids stale ticks.
+        stopInterval();
 
       } else if (next === "active") {
         const leftAt = backgroundAtRef.current;
         backgroundAtRef.current = null;
 
-        // App returned — cancel the grace timer
-        clearGrace();
+        if (leftAt === null) return; // no recorded leave, nothing to evaluate
 
-        if (leftAt !== null) {
-          const elapsed = Date.now() - leftAt;
+        const elapsed = Date.now() - leftAt;
 
-          if (elapsed > 60_000) {
-            // Long absence → distraction (only when NOT in focus, or focus already broken)
-            if (!focusActiveRef.current) {
-              const newCount = distractionRef.current + 1;
-              distractionRef.current = newCount;
-              setDistractionCount(newCount);
-              persist(newCount, longestRef.current);
-              setPopup("drifted");
-            }
+        if (focusActiveRef.current) {
+          if (elapsed > BREAK_THRESHOLD_MS) {
+            // User was truly away — break the focus session
+            endSession(true);
+            setPopup("broken");
+          } else {
+            // Brief gap (screen blink, quick switch < 10s) — resume silently
+            startInterval();
           }
-        }
-
-        // If focus is still active (screen was just sleeping), restart the display
-        // interval so the timer shows the correct elapsed time immediately
-        if (focusActiveRef.current && focusStartRef.current !== null) {
-          resumeInterval();
+        } else {
+          // No active focus session — check for distraction
+          if (elapsed > DISTRACTION_THRESHOLD_MS) {
+            const newCount = distractionRef.current + 1;
+            distractionRef.current = newCount;
+            setDistractionCount(newCount);
+            persist(newCount, longestRef.current);
+            setPopup("drifted");
+          }
         }
       }
     };
@@ -142,38 +139,28 @@ export function useProductivity() {
     const sub = AppState.addEventListener("change", handleStateChange);
     return () => {
       sub.remove();
-      clearGrace();
+      stopInterval();
     };
   }, []);
 
+  // ── Public API ────────────────────────────────────────────────────────────
   const startFocus = () => {
-    if (focusIntervalRef.current) clearInterval(focusIntervalRef.current);
+    stopInterval(); // guard against duplicate intervals
     focusStartRef.current = Date.now();
     focusActiveRef.current = true;
     setFocusActive(true);
     setFocusSeconds(0);
-    resumeInterval();
+    startInterval();
   };
 
   const stopFocus = () => {
-    focusActiveRef.current = false;
-    setFocusActive(false);
+    endSession(true);
+  };
 
-    if (focusIntervalRef.current) {
-      clearInterval(focusIntervalRef.current);
-      focusIntervalRef.current = null;
-    }
-
-    if (focusStartRef.current !== null) {
-      const elapsed = Math.floor((Date.now() - focusStartRef.current) / 1000);
-      const newLongest = Math.max(longestRef.current, elapsed);
-      longestRef.current = newLongest;
-      setLongestFocusSeconds(newLongest);
-      persist(distractionRef.current, newLongest);
-      focusStartRef.current = null;
-    }
-
-    setFocusSeconds(0);
+  const resetDistractions = () => {
+    distractionRef.current = 0;
+    setDistractionCount(0);
+    persist(0, longestRef.current);
   };
 
   const dismissPopup = () => setPopup(null);
@@ -186,6 +173,7 @@ export function useProductivity() {
     popup,
     startFocus,
     stopFocus,
+    resetDistractions,
     dismissPopup,
   };
 }

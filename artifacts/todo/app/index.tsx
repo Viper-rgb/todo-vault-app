@@ -32,17 +32,20 @@ export default function HomeScreen() {
     popup,
     startFocus,
     stopFocus,
+    resetDistractions,
     dismissPopup,
   } = useProductivity();
 
   const insets = useSafeAreaInsets();
   const [showModal, setShowModal] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const progressAnim = useRef(new Animated.Value(0)).current;
   const progressAnimation = useRef<Animated.CompositeAnimation | null>(null);
   const counterAnim = useRef(new Animated.Value(1)).current;
   const prevCount = useRef(openCount);
   const popupOpacity = useRef(new Animated.Value(0)).current;
+  const resetOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (prevCount.current !== openCount) {
@@ -54,13 +57,21 @@ export default function HomeScreen() {
     }
   }, [openCount]);
 
-  // Fade popup in when it appears
+  // Fade in productivity popups
   useEffect(() => {
     if (popup) {
       popupOpacity.setValue(0);
       Animated.timing(popupOpacity, { toValue: 1, duration: 250, useNativeDriver: true }).start();
     }
   }, [popup]);
+
+  // Fade in reset confirm
+  useEffect(() => {
+    if (showResetConfirm) {
+      resetOpacity.setValue(0);
+      Animated.timing(resetOpacity, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+    }
+  }, [showResetConfirm]);
 
   const startHold = () => {
     progressAnim.setValue(0);
@@ -81,6 +92,12 @@ export default function HomeScreen() {
     if (pressTimer.current) clearTimeout(pressTimer.current);
     progressAnimation.current?.stop();
     Animated.timing(progressAnim, { toValue: 0, duration: 200, useNativeDriver: false }).start();
+  };
+
+  const handleReset = () => {
+    if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    resetDistractions();
+    setShowResetConfirm(false);
   };
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -109,12 +126,25 @@ export default function HomeScreen() {
 
           <Text style={styles.appTitle}>todo</Text>
 
-          {/* Stats row */}
+          {/* Stats row — DISTRACTIONS with reset button */}
           <View style={styles.statsRow}>
-            <Text style={styles.statLabel}>
-              DISTRACTIONS:{" "}
-              <Text style={styles.statValue}>{distractionCount}</Text>
-            </Text>
+            <View style={styles.distractionGroup}>
+              <Text style={styles.statLabel}>
+                DISTRACTIONS:{" "}
+                <Text style={styles.statValue}>{distractionCount}</Text>
+              </Text>
+              <TouchableOpacity
+                style={styles.resetBtn}
+                onPress={() => {
+                  if (Platform.OS !== "web") Haptics.selectionAsync();
+                  setShowResetConfirm(true);
+                }}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Feather name="rotate-ccw" size={9} color="#c0392b" />
+              </TouchableOpacity>
+            </View>
 
             {longestFocusSeconds > 0 && (
               <Text style={styles.statLabel}>
@@ -191,18 +221,55 @@ export default function HomeScreen() {
 
       <AddTaskModal visible={showModal} onClose={() => setShowModal(false)} onAdd={addTask} />
 
-      {/* ── Productivity popup ── */}
-      <Modal visible={!!popup} transparent animationType="none" onRequestClose={dismissPopup}>
-        <Pressable style={styles.popupOverlay} onPress={dismissPopup}>
-          <Animated.View style={[styles.popupCard, { opacity: popupOpacity }]}>
-            <Text style={styles.popupIcon}>
-              {popup === "drifted" ? "◈" : "◉"}
-            </Text>
-            <Text style={styles.popupMessage}>{popupMessage}</Text>
-            <TouchableOpacity style={styles.popupDismiss} onPress={dismissPopup}>
-              <Text style={styles.popupDismissText}>DISMISS</Text>
-            </TouchableOpacity>
-          </Animated.View>
+      {/* ── Productivity popup (drifted / broken) ── */}
+      <Modal
+        visible={!!popup}
+        transparent
+        animationType="none"
+        onRequestClose={dismissPopup}
+      >
+        <Pressable style={styles.overlay} onPress={dismissPopup}>
+          <Pressable onPress={() => {}}>
+            <Animated.View style={[styles.popupCard, { opacity: popupOpacity }]}>
+              <Text style={styles.popupIcon}>{popup === "drifted" ? "◈" : "◉"}</Text>
+              <Text style={styles.popupMessage}>{popupMessage}</Text>
+              <TouchableOpacity style={styles.dismissBtn} onPress={dismissPopup} activeOpacity={0.7}>
+                <Text style={styles.dismissText}>DISMISS</Text>
+              </TouchableOpacity>
+            </Animated.View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ── Reset confirmation popup ── */}
+      <Modal
+        visible={showResetConfirm}
+        transparent
+        animationType="none"
+        onRequestClose={() => setShowResetConfirm(false)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setShowResetConfirm(false)}>
+          <Pressable onPress={() => {}}>
+            <Animated.View style={[styles.popupCard, { opacity: resetOpacity }]}>
+              <Text style={styles.popupMessage}>Reset distraction stats?</Text>
+              <View style={styles.confirmRow}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={() => setShowResetConfirm(false)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.cancelText}>CANCEL</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.confirmResetBtn}
+                  onPress={handleReset}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.confirmResetText}>RESET</Text>
+                </TouchableOpacity>
+              </View>
+            </Animated.View>
+          </Pressable>
         </Pressable>
       </Modal>
     </View>
@@ -254,8 +321,14 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: "row",
     justifyContent: "center",
+    alignItems: "center",
     gap: 20,
     marginBottom: 10,
+  },
+  distractionGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   statLabel: {
     color: "#444",
@@ -266,6 +339,15 @@ const styles = StyleSheet.create({
   statValue: {
     color: "#c0392b",
     fontFamily: "Inter_700Bold",
+  },
+  resetBtn: {
+    width: 18,
+    height: 18,
+    borderRadius: 3,
+    borderWidth: 1,
+    borderColor: "#c0392b",
+    alignItems: "center",
+    justifyContent: "center",
   },
   focusRow: {
     alignItems: "center",
@@ -324,9 +406,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     elevation: 10,
   },
-  popupOverlay: {
+  overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.75)",
+    backgroundColor: "rgba(0,0,0,0.78)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -338,8 +420,8 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     paddingHorizontal: 40,
     alignItems: "center",
-    gap: 14,
-    minWidth: 220,
+    gap: 16,
+    minWidth: 230,
   },
   popupIcon: {
     color: "#c0392b",
@@ -347,23 +429,53 @@ const styles = StyleSheet.create({
   },
   popupMessage: {
     color: "#e0e0e0",
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: "Inter_400Regular",
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     textAlign: "center",
   },
-  popupDismiss: {
-    marginTop: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 20,
+  dismissBtn: {
+    paddingVertical: 7,
+    paddingHorizontal: 22,
     borderWidth: 1,
     borderColor: "#2a2a2a",
     borderRadius: 4,
   },
-  popupDismissText: {
+  dismissText: {
     color: "#555",
     fontSize: 10,
     fontFamily: "Inter_600SemiBold",
+    letterSpacing: 1.5,
+  },
+  confirmRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  cancelBtn: {
+    paddingVertical: 7,
+    paddingHorizontal: 18,
+    borderWidth: 1,
+    borderColor: "#2a2a2a",
+    borderRadius: 4,
+  },
+  cancelText: {
+    color: "#555",
+    fontSize: 10,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 1.5,
+  },
+  confirmResetBtn: {
+    paddingVertical: 7,
+    paddingHorizontal: 18,
+    borderWidth: 1,
+    borderColor: "#c0392b",
+    borderRadius: 4,
+    backgroundColor: "rgba(192,57,43,0.12)",
+  },
+  confirmResetText: {
+    color: "#c0392b",
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
     letterSpacing: 1.5,
   },
 });
