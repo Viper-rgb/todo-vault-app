@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AddVaultNoteModal } from "@/components/AddVaultNoteModal";
 import { VaultNoteCard } from "@/components/VaultNoteCard";
 import { useApp, VaultPage } from "@/context/AppContext";
+import { useVaultAudio } from "@/hooks/useVaultAudio";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -31,6 +32,37 @@ export default function VaultScreen() {
   const [activeTab, setActiveTab] = useState<VaultPage>("goals");
   const [showModal, setShowModal] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  const glowAnim = useRef(new Animated.Value(0)).current;
+
+  const { isPlaying, songLabel, togglePlay, nextSong, isWebUnsupported } =
+    useVaultAudio();
+
+  // Pulse glow when playing
+  React.useEffect(() => {
+    if (isPlaying) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(glowAnim, {
+            toValue: 1,
+            duration: 1200,
+            useNativeDriver: true,
+          }),
+          Animated.timing(glowAnim, {
+            toValue: 0.3,
+            duration: 1200,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    } else {
+      glowAnim.stopAnimation();
+      Animated.timing(glowAnim, {
+        toValue: 0,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [isPlaying]);
 
   const handleTabPress = (key: VaultPage, idx: number) => {
     if (Platform.OS !== "web") Haptics.selectionAsync();
@@ -49,10 +81,50 @@ export default function VaultScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
+      {/* ── Header ── */}
       <View style={styles.header}>
         <Text style={styles.title}>secure vault</Text>
+
+        {/* Music player — hidden on web */}
+        {!isWebUnsupported && (
+          <View style={styles.player}>
+            <Animated.View
+              style={[styles.glowDot, { opacity: glowAnim }]}
+            />
+            <Text style={styles.songLabel}>{songLabel}</Text>
+
+            <TouchableOpacity
+              style={styles.playerBtn}
+              onPress={() => {
+                if (Platform.OS !== "web")
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                togglePlay();
+              }}
+              activeOpacity={0.7}
+            >
+              <Feather
+                name={isPlaying ? "pause" : "play"}
+                size={14}
+                color={isPlaying ? "#c0392b" : "#666"}
+              />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.playerBtn}
+              onPress={() => {
+                if (Platform.OS !== "web")
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                nextSong();
+              }}
+              activeOpacity={0.7}
+            >
+              <Feather name="skip-forward" size={14} color="#666" />
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
+      {/* ── Tabs ── */}
       <View style={styles.tabs}>
         {PAGES.map((p, i) => (
           <TouchableOpacity
@@ -61,13 +133,19 @@ export default function VaultScreen() {
             onPress={() => handleTabPress(p.key, i)}
             activeOpacity={0.7}
           >
-            <Text style={[styles.tabText, activeTab === p.key && styles.tabTextActive]}>
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === p.key && styles.tabTextActive,
+              ]}
+            >
               {p.label}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
+      {/* ── Page content ── */}
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -85,7 +163,7 @@ export default function VaultScreen() {
               columnWrapperStyle={styles.noteGrid}
               contentContainerStyle={styles.noteList}
               showsVerticalScrollIndicator={false}
-              scrollEnabled={vaultNotes[page.key].length > 0}
+              scrollEnabled={!!vaultNotes[page.key].length}
               ListEmptyComponent={
                 <View style={styles.empty}>
                   <Feather name="lock" size={28} color="#333" />
@@ -106,10 +184,15 @@ export default function VaultScreen() {
         ))}
       </ScrollView>
 
+      {/* ── FAB ── */}
       <TouchableOpacity
-        style={[styles.fab, { bottom: (Platform.OS === "web" ? 34 : insets.bottom) + 20 }]}
+        style={[
+          styles.fab,
+          { bottom: (Platform.OS === "web" ? 34 : insets.bottom) + 20 },
+        ]}
         onPress={() => {
-          if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          if (Platform.OS !== "web")
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           setShowModal(true);
         }}
         activeOpacity={0.85}
@@ -134,9 +217,11 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingTop: 14,
+    paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: "#1a1a1a",
+    gap: 10,
   },
   title: {
     color: "#fff",
@@ -144,6 +229,36 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     letterSpacing: 2,
     textAlign: "center",
+  },
+  player: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  glowDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "#c0392b",
+  },
+  songLabel: {
+    color: "#444",
+    fontSize: 9,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 2,
+    minWidth: 58,
+    textAlign: "right",
+  },
+  playerBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "#222",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#0d0d0d",
   },
   tabs: {
     flexDirection: "row",
@@ -206,10 +321,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#c0392b",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#e53e3e",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.7,
-    shadowRadius: 14,
     elevation: 10,
   },
 });
