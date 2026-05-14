@@ -33,32 +33,34 @@ export default function VaultScreen() {
   const [showModal, setShowModal] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const glowAnim = useRef(new Animated.Value(0)).current;
+  const glowLoop = useRef<Animated.CompositeAnimation | null>(null);
 
-  const { isPlaying, songLabel, togglePlay, nextSong, isWebUnsupported } =
-    useVaultAudio();
+  const { isPlaying, togglePlay, isWebUnsupported } = useVaultAudio();
 
-  // Pulse glow when playing
+  // Pulse the red dot while playing
   React.useEffect(() => {
     if (isPlaying) {
-      Animated.loop(
+      glowLoop.current = Animated.loop(
         Animated.sequence([
           Animated.timing(glowAnim, {
             toValue: 1,
-            duration: 1200,
+            duration: 1100,
             useNativeDriver: true,
           }),
           Animated.timing(glowAnim, {
-            toValue: 0.3,
-            duration: 1200,
+            toValue: 0.25,
+            duration: 1100,
             useNativeDriver: true,
           }),
         ])
-      ).start();
+      );
+      glowLoop.current.start();
     } else {
-      glowAnim.stopAnimation();
+      glowLoop.current?.stop();
+      glowLoop.current = null;
       Animated.timing(glowAnim, {
         toValue: 0,
-        duration: 300,
+        duration: 250,
         useNativeDriver: true,
       }).start();
     }
@@ -73,8 +75,8 @@ export default function VaultScreen() {
   const handleScroll = (e: any) => {
     const x = e.nativeEvent.contentOffset.x;
     const idx = Math.round(x / SCREEN_WIDTH);
-    const clampedIdx = Math.max(0, Math.min(PAGES.length - 1, idx));
-    if (PAGES[clampedIdx]) setActiveTab(PAGES[clampedIdx].key);
+    const clamped = Math.max(0, Math.min(PAGES.length - 1, idx));
+    if (PAGES[clamped]) setActiveTab(PAGES[clamped].key);
   };
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -85,16 +87,17 @@ export default function VaultScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>secure vault</Text>
 
-        {/* Music player — hidden on web */}
+        {/* Audio player — native only */}
         {!isWebUnsupported && (
           <View style={styles.player}>
-            <Animated.View
-              style={[styles.glowDot, { opacity: glowAnim }]}
-            />
-            <Text style={styles.songLabel}>{songLabel}</Text>
+            <Animated.View style={[styles.glowDot, { opacity: glowAnim }]} />
+
+            <Text style={styles.trackLabel}>
+              {isPlaying ? "PLAYING" : "PAUSED"}
+            </Text>
 
             <TouchableOpacity
-              style={styles.playerBtn}
+              style={[styles.playerBtn, isPlaying && styles.playerBtnActive]}
               onPress={() => {
                 if (Platform.OS !== "web")
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -104,21 +107,9 @@ export default function VaultScreen() {
             >
               <Feather
                 name={isPlaying ? "pause" : "play"}
-                size={14}
-                color={isPlaying ? "#c0392b" : "#666"}
+                size={15}
+                color={isPlaying ? "#c0392b" : "#555"}
               />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.playerBtn}
-              onPress={() => {
-                if (Platform.OS !== "web")
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                nextSong();
-              }}
-              activeOpacity={0.7}
-            >
-              <Feather name="skip-forward" size={14} color="#666" />
             </TouchableOpacity>
           </View>
         )}
@@ -145,7 +136,7 @@ export default function VaultScreen() {
         ))}
       </View>
 
-      {/* ── Page content ── */}
+      {/* ── Pages ── */}
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -237,28 +228,32 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   glowDot: {
-    width: 5,
-    height: 5,
+    width: 6,
+    height: 6,
     borderRadius: 3,
     backgroundColor: "#c0392b",
   },
-  songLabel: {
-    color: "#444",
+  trackLabel: {
+    color: "#333",
     fontSize: 9,
     fontFamily: "Inter_600SemiBold",
     letterSpacing: 2,
-    minWidth: 58,
+    minWidth: 46,
     textAlign: "right",
   },
   playerBtn: {
-    width: 30,
-    height: 30,
+    width: 32,
+    height: 32,
     borderRadius: 4,
     borderWidth: 1,
     borderColor: "#222",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#0d0d0d",
+  },
+  playerBtnActive: {
+    borderColor: "#c0392b",
+    backgroundColor: "#130a09",
   },
   tabs: {
     flexDirection: "row",
