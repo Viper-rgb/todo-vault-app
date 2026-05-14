@@ -21,6 +21,29 @@ function formatCompletedAt(ts: number): string {
   return `Completed at: ${h12}:${m} ${ampm}`;
 }
 
+function getTaskAge(task: Task): number {
+  // ms since last interaction (or creation)
+  const ref = task.lastInteractedAt ?? task.createdAt;
+  return Date.now() - ref;
+}
+
+function formatAge(ms: number): string {
+  const mins = Math.floor(ms / 60_000);
+  if (mins < 1) return "Last active: just now";
+  if (mins < 60) return `Last active: ${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `Last active: ${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `Ignored for ${days} day${days !== 1 ? "s" : ""}`;
+}
+
+function getAgeColor(ms: number): string {
+  const days = ms / 86_400_000;
+  if (days >= 3) return "#7a2020"; // dark red
+  if (days >= 1) return "#666666"; // grey
+  return "#f0f0f0"; // white
+}
+
 interface Props {
   task: Task;
   onToggle: () => void;
@@ -54,20 +77,20 @@ export function TaskTile({ task, onToggle, onDelete }: Props) {
   };
 
   const handleDeleteIn = () => {
-    Animated.spring(deleteScale, {
-      toValue: 0.92,
-      useNativeDriver: true,
-      speed: 50,
-    }).start();
+    Animated.spring(deleteScale, { toValue: 0.92, useNativeDriver: true, speed: 50 }).start();
   };
 
   const handleDeleteOut = () => {
-    Animated.spring(deleteScale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 50,
-    }).start();
+    Animated.spring(deleteScale, { toValue: 1, useNativeDriver: true, speed: 50 }).start();
   };
+
+  // Activity info — only for incomplete tasks
+  const ageParts = !task.completed
+    ? (() => {
+        const ms = getTaskAge(task);
+        return { label: formatAge(ms), color: getAgeColor(ms) };
+      })()
+    : null;
 
   return (
     <Animated.View style={[styles.wrapper, { opacity: rowOpacity }]}>
@@ -77,7 +100,11 @@ export function TaskTile({ task, onToggle, onDelete }: Props) {
             {task.completed && <Feather name="check" size={12} color="#fff" />}
           </View>
           <Text
-            style={[styles.title, task.completed && styles.titleDone]}
+            style={[
+              styles.title,
+              task.completed && styles.titleDone,
+              !task.completed && ageParts ? { color: ageParts.color } : undefined,
+            ]}
             numberOfLines={2}
           >
             {task.title}
@@ -97,13 +124,21 @@ export function TaskTile({ task, onToggle, onDelete }: Props) {
         </TouchableOpacity>
       </View>
 
-      <Animated.View style={[styles.timestampRow, { opacity: timestampOpacity }]}>
+      {/* Completed timestamp */}
+      <Animated.View style={[styles.subRow, { opacity: timestampOpacity }]}>
         {task.completedAt != null && (
-          <Text style={styles.timestamp}>
-            {formatCompletedAt(task.completedAt)}
-          </Text>
+          <Text style={styles.timestamp}>{formatCompletedAt(task.completedAt)}</Text>
         )}
       </Animated.View>
+
+      {/* Activity label for incomplete tasks */}
+      {!task.completed && ageParts && (
+        <View style={styles.subRow}>
+          <Text style={[styles.activityLabel, { color: ageParts.color === "#f0f0f0" ? "#444" : ageParts.color }]}>
+            {ageParts.label}
+          </Text>
+        </View>
+      )}
     </Animated.View>
   );
 }
@@ -120,13 +155,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     minHeight: 56,
   },
-  timestampRow: {
+  subRow: {
     paddingHorizontal: 48,
-    paddingBottom: 10,
-    marginTop: -4,
+    paddingBottom: 9,
+    marginTop: -6,
   },
   timestamp: {
     color: "#444",
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    letterSpacing: 0.4,
+  },
+  activityLabel: {
     fontSize: 11,
     fontFamily: "Inter_400Regular",
     letterSpacing: 0.4,
@@ -153,7 +193,6 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    color: "#f0f0f0",
     fontSize: 15,
     fontFamily: "Inter_400Regular",
     letterSpacing: 0.2,
@@ -172,10 +211,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#c0392b",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#e53e3e",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.7,
-    shadowRadius: 8,
     elevation: 8,
   },
 });

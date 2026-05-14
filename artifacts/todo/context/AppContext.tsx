@@ -13,6 +13,7 @@ export interface Task {
   completed: boolean;
   createdAt: number;
   completedAt?: number;
+  lastInteractedAt?: number;
 }
 
 export interface VaultNote {
@@ -105,6 +106,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...t,
             completed: nowCompleted,
             completedAt: nowCompleted ? Date.now() : undefined,
+            lastInteractedAt: Date.now(),
           };
         })
       );
