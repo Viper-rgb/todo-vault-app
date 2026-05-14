@@ -12,6 +12,7 @@ export interface Task {
   title: string;
   completed: boolean;
   createdAt: number;
+  completedAt?: number;
 }
 
 export interface VaultNote {
@@ -96,7 +97,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const toggleTask = useCallback(
     (id: string) => {
-      saveTasks(tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)));
+      saveTasks(
+        tasks.map((t) => {
+          if (t.id !== id) return t;
+          const nowCompleted = !t.completed;
+          return {
+            ...t,
+            completed: nowCompleted,
+            completedAt: nowCompleted ? Date.now() : undefined,
+          };
+        })
+      );
     },
     [tasks, saveTasks]
   );
