@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "oqz088vQwZ0Kbax4Zce35"
+uri = "file://artifacts/todo/assets/images/icon.png"
+type = "image"
+title = "generated_image"
