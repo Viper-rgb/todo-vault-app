@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "09891d38-923d-4a54-85bf-9f8c3360b4e2"
+      }
+    },
+    "android": {
+      "package": "com.vinay_6.workspace"
+    }
+  }
+}

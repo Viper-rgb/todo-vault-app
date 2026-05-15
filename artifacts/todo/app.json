@@ -52,8 +52,7 @@
         }
       ],
       "expo-font",
-      "expo-web-browser",
-      "expo-av"
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

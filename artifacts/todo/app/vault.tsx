@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useRef, useState } from "react";
 import {
-  Animated,
   Dimensions,
   FlatList,
   Platform,
@@ -16,7 +15,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AddVaultNoteModal } from "@/components/AddVaultNoteModal";
 import { VaultNoteCard } from "@/components/VaultNoteCard";
 import { useApp, VaultPage } from "@/context/AppContext";
-import { useVaultAudio } from "@/hooks/useVaultAudio";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -32,39 +30,6 @@ export default function VaultScreen() {
   const [activeTab, setActiveTab] = useState<VaultPage>("goals");
   const [showModal, setShowModal] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
-  const glowAnim = useRef(new Animated.Value(0)).current;
-  const glowLoop = useRef<Animated.CompositeAnimation | null>(null);
-
-  const { isPlaying, togglePlay, isWebUnsupported } = useVaultAudio();
-
-  // Pulse the red dot while playing
-  React.useEffect(() => {
-    if (isPlaying) {
-      glowLoop.current = Animated.loop(
-        Animated.sequence([
-          Animated.timing(glowAnim, {
-            toValue: 1,
-            duration: 1100,
-            useNativeDriver: true,
-          }),
-          Animated.timing(glowAnim, {
-            toValue: 0.25,
-            duration: 1100,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-      glowLoop.current.start();
-    } else {
-      glowLoop.current?.stop();
-      glowLoop.current = null;
-      Animated.timing(glowAnim, {
-        toValue: 0,
-        duration: 250,
-        useNativeDriver: true,
-      }).start();
-    }
-  }, [isPlaying]);
 
   const handleTabPress = (key: VaultPage, idx: number) => {
     if (Platform.OS !== "web") Haptics.selectionAsync();
@@ -86,33 +51,6 @@ export default function VaultScreen() {
       {/* ── Header ── */}
       <View style={styles.header}>
         <Text style={styles.title}>secure vault</Text>
-
-        {/* Audio player — native only */}
-        {!isWebUnsupported && (
-          <View style={styles.player}>
-            <Animated.View style={[styles.glowDot, { opacity: glowAnim }]} />
-
-            <Text style={styles.trackLabel}>
-              {isPlaying ? "PLAYING" : "PAUSED"}
-            </Text>
-
-            <TouchableOpacity
-              style={[styles.playerBtn, isPlaying && styles.playerBtnActive]}
-              onPress={() => {
-                if (Platform.OS !== "web")
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                togglePlay();
-              }}
-              activeOpacity={0.7}
-            >
-              <Feather
-                name={isPlaying ? "pause" : "play"}
-                size={15}
-                color={isPlaying ? "#c0392b" : "#555"}
-              />
-            </TouchableOpacity>
-          </View>
-        )}
       </View>
 
       {/* ── Tabs ── */}
@@ -209,51 +147,16 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 20,
     paddingTop: 14,
-    paddingBottom: 10,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: "#1a1a1a",
-    gap: 10,
+    alignItems: "center",
   },
   title: {
     color: "#fff",
     fontSize: 22,
     fontFamily: "Inter_400Regular",
     letterSpacing: 2,
-    textAlign: "center",
-  },
-  player: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-  glowDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#c0392b",
-  },
-  trackLabel: {
-    color: "#333",
-    fontSize: 9,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 2,
-    minWidth: 46,
-    textAlign: "right",
-  },
-  playerBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: "#222",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#0d0d0d",
-  },
-  playerBtnActive: {
-    borderColor: "#c0392b",
-    backgroundColor: "#130a09",
   },
   tabs: {
     flexDirection: "row",
