@@ -3,21 +3,43 @@
     "name": "todo",
     "slug": "todo",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "todo",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/images/icon.png",
+      "image": "./assets/images/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#0a0a0a"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.todo.notebook"
     },
     "android": {
-      "backgroundColor": "#0a0a0a"
+      "package": "com.todo.notebook",
+      "versionCode": 1,
+      "backgroundColor": "#0a0a0a",
+      "statusBar": {
+        "backgroundColor": "#0a0a0a",
+        "barStyle": "light-content",
+        "translucent": false
+      },
+      "navigationBar": {
+        "backgroundColor": "#0a0a0a",
+        "barStyle": "light-content"
+      },
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon-fg.png",
+        "backgroundImage": "./assets/images/adaptive-icon-bg.png"
+      },
+      "softwareKeyboardLayoutMode": "pan",
+      "allowBackup": false,
+      "permissions": []
     },
     "web": {
       "favicon": "./assets/images/icon.png"
